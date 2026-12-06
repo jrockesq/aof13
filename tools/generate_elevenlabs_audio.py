@@ -22,7 +22,7 @@ import urllib.request
 from pathlib import Path
 
 DEFAULT_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "21m00Tcm4TlvDq8ikWAM")  # Rachel (default)
-DEFAULT_MODEL_ID = "eleven_multilingual_v2"
+DEFAULT_MODEL_ID = "eleven_turbo_v2_5"
 
 
 def load_env_file(env_path: Path) -> None:
@@ -79,6 +79,7 @@ def synthesize_elevenlabs(text: str, out_path: Path, api_key: str, voice_id: str
     payload = json.dumps({
         "text": text,
         "model_id": model_id,
+        "language_code": "en",
         "voice_settings": {
             "stability": 0.55,
             "similarity_boost": 0.75
@@ -135,7 +136,8 @@ def main() -> int:
 
     for word in unique_words:
         out_file = words_dir / f"{word}.mp3"
-        tasks.append((f"Word '{word}'", out_file, word))
+        prompt_text = f"{word.capitalize()}."
+        tasks.append((f"Word '{word}'", out_file, prompt_text))
 
     generated = 0
     skipped = 0
