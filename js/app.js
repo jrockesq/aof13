@@ -168,8 +168,12 @@
 
       const nextTier = [1, 2, 3].find((t) => !doneTiers.includes(t)) || 1;
 
+      const paddedId = String(article.id).padStart(2, "0");
       card.innerHTML = `
         <div>
+          <div class="article-card-banner" data-article="${article.id}">
+            <img src="assets/bg/bg_${paddedId}.webp" alt="" loading="lazy" onerror="this.style.display='none'">
+          </div>
           <div class="article-card-top">
             <span class="article-num-badge">Article ${article.id}</span>
             <span>${isMastered ? "👑 Mastered" : `${doneTiers.length}/3 Tiers`}</span>
