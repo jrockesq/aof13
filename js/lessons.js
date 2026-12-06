@@ -462,9 +462,7 @@ window.AOF_LESSONS = (() => {
           btn.textContent = tile.text;
           btn.addEventListener("click", () => {
             if (completed) return;
-            const words = tile.text.split(/\s+/).map((w) => w.replace(/[^a-zA-Z]/g, "")).filter(Boolean);
-            const keyMatch = words.find((w) => article.keyWords.some((k) => normalizeWord(k) === normalizeWord(w)));
-            window.AOF_AUDIO.playWord(keyMatch || words[0] || "");
+            window.AOF_AUDIO.AudioPlayer.playPhrase(tile.text);
             hideFeedback();
             placedIds.push(tile.id);
             renderTier2();

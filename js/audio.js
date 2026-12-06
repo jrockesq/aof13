@@ -8,6 +8,8 @@ window.AOF_AUDIO = (() => {
   let enabled = true;
   let activeVerseAudio = null;
   let activeVerseStateCb = null;
+  let activePhraseToken = 0;
+  let activePhraseAudio = null;
   const missingAudioUrls = new Set();
 
   const ensureContext = () => {
@@ -108,10 +110,24 @@ window.AOF_AUDIO = (() => {
     }
   };
 
+  const stopPhrase = () => {
+    activePhraseToken += 1;
+    if (activePhraseAudio) {
+      try {
+        activePhraseAudio.pause();
+        activePhraseAudio.currentTime = 0;
+      } catch {
+        // Ignore cleanup errors
+      }
+      activePhraseAudio = null;
+    }
+  };
+
   const setEnabled = (val) => {
     enabled = Boolean(val);
     if (!enabled) {
       stopVerse();
+      stopPhrase();
     } else {
       ensureContext();
     }
@@ -207,6 +223,85 @@ window.AOF_AUDIO = (() => {
       playMp3WithFallback(url, fallbackFn, false, null);
     },
 
+    playPhrase(phraseText) {
+      if (!enabled) return;
+      stopPhrase();
+      const token = activePhraseToken;
+      const words = String(phraseText || "")
+        .replace(/—/g, " ")
+        .split(/\s+/)
+        .map(normalizeAudioWord)
+        .filter(Boolean);
+
+      if (words.length === 0) {
+        playTap();
+        return;
+      }
+
+      let idx = 0;
+      const playNext = () => {
+        if (!enabled || token !== activePhraseToken || idx >= words.length) {
+          if (token === activePhraseToken) activePhraseAudio = null;
+          return;
+        }
+
+        const word = words[idx++];
+        const url = `assets/audio/words/${word}.mp3`;
+
+        if (missingAudioUrls.has(url)) {
+          playTap();
+          setTimeout(playNext, 110);
+          return;
+        }
+
+        let advanced = false;
+        const advanceOnce = () => {
+          if (advanced) return;
+          advanced = true;
+          playNext();
+        };
+
+        try {
+          const audio = new Audio(url);
+          audio.preload = "auto";
+          activePhraseAudio = audio;
+
+          audio.addEventListener("timeupdate", () => {
+            if (token !== activePhraseToken) return;
+            if (audio.duration && isFinite(audio.duration) && audio.currentTime >= audio.duration - 0.11) {
+              advanceOnce();
+            }
+          });
+
+          audio.addEventListener("ended", () => {
+            if (token === activePhraseToken) advanceOnce();
+          }, { once: true });
+
+          audio.addEventListener("error", () => {
+            console.warn(`[AOF AudioPlayer] Phrase word failed for ${url}`);
+            missingAudioUrls.add(url);
+            if (token === activePhraseToken) advanceOnce();
+          }, { once: true });
+
+          const playPromise = audio.play();
+          if (playPromise && typeof playPromise.catch === "function") {
+            playPromise.catch((err) => {
+              console.warn(`[AOF AudioPlayer] Phrase play() rejected for ${url}:`, err && err.message ? err.message : err);
+              missingAudioUrls.add(url);
+              if (token === activePhraseToken) advanceOnce();
+            });
+          }
+        } catch (err) {
+          console.warn(`[AOF AudioPlayer] Phrase exception for ${url}:`, err);
+          missingAudioUrls.add(url);
+          advanceOnce();
+        }
+      };
+
+      playNext();
+    },
+
+    stopPhrase,
     stopVerse
   };
 
@@ -222,6 +317,8 @@ window.AOF_AUDIO = (() => {
     AudioPlayer,
     playVerse: AudioPlayer.playVerse,
     playWord: AudioPlayer.playWord,
+    playPhrase: AudioPlayer.playPhrase,
+    stopPhrase,
     stopVerse
   };
 })();

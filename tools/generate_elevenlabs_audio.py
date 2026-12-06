@@ -27,15 +27,27 @@ DEFAULT_MODEL_ID = "eleven_turbo_v2_5"
 WORD_TTS_OVERRIDES = {
     "holy": "Hoh-lee.",
     "son": "Sun.",
-    "immersion": "Ih-mur-zhun.",
+    "immersion": {
+        "text": "Immersion.",
+        "previous_text": "Baptism by",
+        "next_text": "for the remission of sins."
+    },
     "conscience": "Kahn-shunce.",
     "literal": "Lit-er-ul.",
     "ten": "Ten.",
-    "zion": "Zye-un.",
+    "zion": {
+        "text": "Zion.",
+        "previous_text": "The city of",
+        "next_text": "will be built upon the American continent."
+    },
     "them": "Them.",
     "our": "Hour.",
     "let": "Let.",
-    "the": "Thuh."
+    "the": {
+        "text": "The.",
+        "previous_text": "In",
+        "next_text": "beginning."
+    }
 }
 
 
@@ -88,9 +100,17 @@ def extract_unique_words(articles: list[dict]) -> list[str]:
     return sorted(words)
 
 
-def synthesize_elevenlabs(text: str, out_path: Path, api_key: str, voice_id: str, model_id: str) -> None:
+def synthesize_elevenlabs(
+    text: str,
+    out_path: Path,
+    api_key: str,
+    voice_id: str,
+    model_id: str,
+    previous_text: str | None = None,
+    next_text: str | None = None,
+) -> None:
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
-    payload = json.dumps({
+    body_dict = {
         "text": text,
         "model_id": model_id,
         "language_code": "en",
@@ -100,7 +120,12 @@ def synthesize_elevenlabs(text: str, out_path: Path, api_key: str, voice_id: str
             "style": 0.0,
             "use_speaker_boost": True
         }
-    }).encode("utf-8")
+    }
+    if previous_text:
+        body_dict["previous_text"] = previous_text
+    if next_text:
+        body_dict["next_text"] = next_text
+    payload = json.dumps(body_dict).encode("utf-8")
 
     req = urllib.request.Request(
         url,
@@ -144,21 +169,33 @@ def main() -> int:
         print("Error: ELEVENLABS_API_KEY environment variable is not set.", file=sys.stderr)
         return 1
 
-    tasks: list[tuple[str, Path, str]] = []
+    tasks: list[tuple[str, Path, str, str | None, str | None]] = []
     for article in articles:
         aid = int(article["id"])
         out_file = verses_dir / f"aof_{aid:02d}.mp3"
-        tasks.append((f"Verse {aid}", out_file, article["text"]))
+        tasks.append((f"Verse {aid}", out_file, article["text"], None, None))
 
     for word in unique_words:
         out_file = words_dir / f"{word}.mp3"
-        prompt_text = WORD_TTS_OVERRIDES.get(word, f"{word.capitalize()}.")
-        tasks.append((f"Word '{word}'", out_file, prompt_text))
+        override = WORD_TTS_OVERRIDES.get(word)
+        if isinstance(override, dict):
+            prompt_text = override["text"]
+            prev_text = override.get("previous_text")
+            nxt_text = override.get("next_text")
+        elif isinstance(override, str):
+            prompt_text = override
+            prev_text = None
+            nxt_text = None
+        else:
+            prompt_text = f"{word.capitalize()}."
+            prev_text = None
+            nxt_text = None
+        tasks.append((f"Word '{word}'", out_file, prompt_text, prev_text, nxt_text))
 
     generated = 0
     skipped = 0
 
-    for label, out_path, text in tasks:
+    for label, out_path, text, prev_text, nxt_text in tasks:
         if out_path.exists():
             skipped += 1
             continue
@@ -170,7 +207,7 @@ def main() -> int:
 
         try:
             print(f"Generating {out_path.relative_to(repo_root)} ({label})...")
-            synthesize_elevenlabs(text, out_path, api_key, args.voice_id, args.model_id)
+            synthesize_elevenlabs(text, out_path, api_key, args.voice_id, args.model_id, prev_text, nxt_text)
             generated += 1
             time.sleep(0.15)
         except urllib.error.HTTPError as err:
