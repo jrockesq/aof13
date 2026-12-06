@@ -24,6 +24,20 @@ from pathlib import Path
 DEFAULT_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "21m00Tcm4TlvDq8ikWAM")  # Rachel (default)
 DEFAULT_MODEL_ID = "eleven_turbo_v2_5"
 
+WORD_TTS_OVERRIDES = {
+    "holy": "Hoh-lee.",
+    "son": "Sun.",
+    "immersion": "Ih-mur-zhun.",
+    "conscience": "Kahn-shunce.",
+    "literal": "Lit-er-ul.",
+    "ten": "Ten.",
+    "zion": "Zye-un.",
+    "them": "Them.",
+    "our": "Hour.",
+    "let": "Let.",
+    "the": "Thuh."
+}
+
 
 def load_env_file(env_path: Path) -> None:
     """Load key=value pairs from a .env file into os.environ if not already set."""
@@ -81,8 +95,10 @@ def synthesize_elevenlabs(text: str, out_path: Path, api_key: str, voice_id: str
         "model_id": model_id,
         "language_code": "en",
         "voice_settings": {
-            "stability": 0.55,
-            "similarity_boost": 0.75
+            "stability": 0.68,
+            "similarity_boost": 0.80,
+            "style": 0.0,
+            "use_speaker_boost": True
         }
     }).encode("utf-8")
 
@@ -136,7 +152,7 @@ def main() -> int:
 
     for word in unique_words:
         out_file = words_dir / f"{word}.mp3"
-        prompt_text = f"{word.capitalize()}."
+        prompt_text = WORD_TTS_OVERRIDES.get(word, f"{word.capitalize()}.")
         tasks.append((f"Word '{word}'", out_file, prompt_text))
 
     generated = 0
