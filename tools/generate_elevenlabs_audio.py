@@ -32,7 +32,11 @@ WORD_TTS_OVERRIDES = {
         "previous_text": "Baptism by",
         "next_text": "for the remission of sins."
     },
-    "conscience": "Kahn-shunce.",
+    "conscience": {
+        "text": "Conscience.",
+        "previous_text": "According to the dictates of our own",
+        "next_text": "and allow all men the same privilege."
+    },
     "literal": "Lit-er-ul.",
     "ten": "Ten.",
     "zion": {
@@ -44,9 +48,9 @@ WORD_TTS_OVERRIDES = {
     "our": "Hour.",
     "let": "Let.",
     "the": {
-        "text": "The.",
-        "previous_text": "In",
-        "next_text": "beginning."
+        "text": "The",
+        "previous_text": "We believe in",
+        "next_text": "Holy Ghost."
     }
 }
 
