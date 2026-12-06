@@ -15,6 +15,8 @@ window.AOF_STORAGE = (() => {
     stars: 0,
     tokens: 0,
     mastered: {}, // { [articleId]: [1, 2, 3, 4] }
+    tier1Attempts: {}, // { [articleId]: number }
+    lastPracticedArticleId: 1,
     streakCount: 0,
     lastActiveDate: null,
     fishBestScore: 0,
@@ -112,6 +114,27 @@ window.AOF_STORAGE = (() => {
     return state;
   };
 
+  const setLastPracticedArticle = (articleId) => {
+    const state = load();
+    state.lastPracticedArticleId = Number(articleId) || 1;
+    save(state);
+    return state;
+  };
+
+  const getTier1Attempt = (articleId) => {
+    const state = load();
+    return Number((state.tier1Attempts && state.tier1Attempts[String(articleId)]) || 0);
+  };
+
+  const incrementTier1Attempt = (articleId) => {
+    const state = load();
+    if (!state.tier1Attempts) state.tier1Attempts = {};
+    const key = String(articleId);
+    state.tier1Attempts[key] = (Number(state.tier1Attempts[key]) || 0) + 1;
+    save(state);
+    return state.tier1Attempts[key];
+  };
+
   const getMasteredTierCount = (state) => {
     let total = 0;
     for (const key of Object.keys(state.mastered || {})) {
@@ -127,6 +150,9 @@ window.AOF_STORAGE = (() => {
     spendToken,
     updateFishBestScore,
     setSoundEnabled,
+    setLastPracticedArticle,
+    getTier1Attempt,
+    incrementTier1Attempt,
     getMasteredTierCount
   };
 })();

@@ -45,6 +45,7 @@
   const lessonFeedback = document.getElementById("lesson-feedback");
   const btnLessonPrimary = document.getElementById("btn-lesson-primary");
   const btnLessonSecondary = document.getElementById("btn-lesson-secondary");
+  const btnListenVerse = document.getElementById("btn-listen-verse");
   const btnPeekReference = document.getElementById("btn-peek-reference");
 
   const modalReference = document.getElementById("modal-reference");
@@ -132,6 +133,7 @@
 
   const showView = (viewName) => {
     FISHGAME.stop();
+    AUDIO.stopVerse();
     viewMap.classList.toggle("hidden", viewName !== "map");
     viewLesson.classList.toggle("hidden", viewName !== "lesson");
     viewFishgame.classList.toggle("hidden", viewName !== "fishgame");
@@ -240,6 +242,7 @@
   const openLesson = (articleId, tier) => {
     activeArticleId = articleId;
     activeTier = tier;
+    STORAGE.setLastPracticedArticle(articleId);
     const article = ARTICLES.find((a) => a.id === articleId);
     if (!article) return;
 
@@ -318,18 +321,25 @@
     showView("fishgame");
 
     FISHGAME.start({
+      articles: ARTICLES,
+      initialArticleId: spent.state.lastPracticedArticleId || 1,
       canvas: document.getElementById("fish-canvas"),
       timerEl: document.getElementById("fish-timer"),
-      sizeLabelEl: document.getElementById("fish-size-label"),
+      articleSelectEl: document.getElementById("fish-article-select"),
       growthFillEl: document.getElementById("fish-growth-fill"),
-      heartsEl: document.getElementById("fish-hearts"),
+      streakEl: document.getElementById("fish-streak"),
       scoreEl: document.getElementById("fish-score"),
+      sentenceTextEl: document.getElementById("fish-sentence-text"),
+      hearWordBtn: document.getElementById("btn-fish-hear-word"),
       overlayEl: document.getElementById("fish-overlay"),
       modalTitleEl: document.getElementById("fish-modal-title"),
       modalMsgEl: document.getElementById("fish-modal-msg"),
       modalStatsEl: document.getElementById("fish-modal-stats"),
       replayBtn: document.getElementById("btn-fish-replay"),
       exitBtn: document.getElementById("btn-fish-exit"),
+      onArticleChange: (articleId) => {
+        STORAGE.setLastPracticedArticle(articleId);
+      },
       onGameOver: (score) => {
         const updated = STORAGE.updateFishBestScore(score);
         updateHud();
@@ -375,6 +385,10 @@
       currentFilter = chip.dataset.filter;
       renderMap();
     });
+  });
+
+  btnListenVerse.addEventListener("click", () => {
+    AUDIO.playVerse(activeArticleId);
   });
 
   btnPeekReference.addEventListener("click", () => {

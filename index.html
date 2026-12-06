@@ -119,9 +119,14 @@
               <span class="article-pill" id="lesson-article-num">Article 1</span>
               <span class="tier-pill" id="lesson-tier-label">Tier 1: Word Choice</span>
             </div>
-            <button id="btn-peek-reference" class="btn btn-soft btn-small" type="button">
-              👁️ Read Full Text
-            </button>
+            <div class="lesson-header-btns" style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="btn-listen-verse" class="btn btn-soft btn-small" type="button">
+                🔊 Listen to Verse
+              </button>
+              <button id="btn-peek-reference" class="btn btn-soft btn-small" type="button">
+                👁️ Read Full Text
+              </button>
+            </div>
           </div>
 
           <p class="lesson-instruction" id="lesson-instruction"></p>
@@ -149,19 +154,19 @@
             <span class="fish-hud-label">Time</span>
             <span class="fish-hud-val" id="fish-timer">45s</span>
           </div>
-          <div class="fish-hud-item">
-            <span class="fish-hud-label">Size Tier</span>
-            <span class="fish-hud-val" id="fish-size-label">1 / 5 (Minnow)</span>
+          <div class="fish-hud-item fish-article-select-wrap">
+            <label class="fish-hud-label" for="fish-article-select">Article</label>
+            <select id="fish-article-select" class="fish-article-select"></select>
           </div>
           <div class="fish-hud-item fish-growth-wrap">
-            <span class="fish-hud-label">Growth</span>
+            <span class="fish-hud-label">Verse Progress</span>
             <div class="progress-track fish-track">
               <div class="progress-fill" id="fish-growth-fill" style="width: 0%;"></div>
             </div>
           </div>
           <div class="fish-hud-item">
-            <span class="fish-hud-label">Hearts</span>
-            <span class="fish-hud-val" id="fish-hearts">❤️❤️❤️</span>
+            <span class="fish-hud-label">Streak</span>
+            <span class="fish-hud-val" id="fish-streak">0🔥</span>
           </div>
           <div class="fish-hud-item">
             <span class="fish-hud-label">Score</span>
@@ -170,11 +175,17 @@
         </div>
 
         <div class="fish-canvas-wrap">
-          <canvas id="fish-canvas" width="900" height="540"></canvas>
+          <div class="fish-sentence-banner" id="fish-sentence-banner">
+            <div class="fish-sentence-text" id="fish-sentence-text">We believe in [ ___ ]</div>
+            <button type="button" id="btn-fish-hear-word" class="btn btn-soft btn-small fish-hear-btn" title="Hear target word">
+              🔊 Hear Word
+            </button>
+          </div>
+          <canvas id="fish-canvas" width="900" height="500"></canvas>
           <div id="fish-overlay" class="fish-overlay hidden">
             <div class="fish-modal">
-              <h2 id="fish-modal-title">Stream Fish Adventure!</h2>
-              <p id="fish-modal-msg">Steer with your finger, mouse, or arrow keys. Eat smaller fish to grow bigger—avoid larger fish!</p>
+              <h2 id="fish-modal-title">Word-Hunt Stream Fish!</h2>
+              <p id="fish-modal-msg">Steer with your finger, mouse, or arrow keys. Eat the fish with the next word in the Article!</p>
               <div id="fish-modal-stats" class="fish-modal-stats hidden"></div>
               <div class="fish-modal-actions">
                 <button id="btn-fish-replay" class="btn btn-arcade btn-chunky hidden">Play Again (1 🐟)</button>
@@ -183,7 +194,7 @@
             </div>
           </div>
         </div>
-        <p class="fish-controls-hint">Tip: Move with touch, mouse, or Arrow / WASD keys. Eat fish smaller than you!</p>
+        <p class="fish-controls-hint">Tip: Move with touch, mouse, or Arrow / WASD keys. Eat the fish carrying the next word!</p>
       </div>
     </section>
 

@@ -67,8 +67,105 @@ window.AOF_LESSONS = (() => {
   };
 
   /**
-   * Selects N distinct token indices matching the article's keyWords.
+   * Selects N distinct token indices matching the article's keyWords (or content words),
+   * rotating across verse sections on consecutive Tier 1 attempts.
    */
+  const pickDynamicTier1Indices = (tokens, keyWords, count, attempt) => {
+    const stopwords = new Set([
+      "that", "this", "with", "from", "they", "will", "have", "were", "been",
+      "into", "upon", "also", "what", "when", "where", "many", "more", "such",
+      "than", "then", "them", "some", "only", "there", "these", "those", "their"
+    ]);
+    const keySet = new Set(keyWords.map(normalizeWord));
+    const keyCandidates = [];
+    const extraContentCandidates = [];
+    const seenNormalized = new Set();
+
+    tokens.forEach((tok, idx) => {
+      if (!tok.isWord) return;
+      const norm = normalizeWord(tok.core);
+      if (seenNormalized.has(norm)) return;
+      if (keySet.has(norm)) {
+        keyCandidates.push(idx);
+        seenNormalized.add(norm);
+      } else if (norm.length >= 4 && !stopwords.has(norm)) {
+        extraContentCandidates.push(idx);
+        seenNormalized.add(norm);
+      }
+    });
+
+    const pool = [...keyCandidates];
+    if (pool.length < count + 2) {
+      pool.push(...extraContentCandidates);
+    }
+    pool.sort((a, b) => a - b);
+
+    if (pool.length <= count) return pool;
+
+    // Partition into 3 sections (Beginning, Middle, End) and rotate primary section
+    const sectionSize = Math.ceil(pool.length / 3);
+    const sections = [
+      pool.slice(0, sectionSize),
+      pool.slice(sectionSize, sectionSize * 2),
+      pool.slice(sectionSize * 2)
+    ].filter((s) => s.length > 0);
+
+    const primarySecIdx = attempt % sections.length;
+    const primaryWords = shuffle(sections[primarySecIdx]);
+    const otherWords = shuffle(
+      sections.filter((_, i) => i !== primarySecIdx).flat()
+    );
+
+    const picked = [];
+    // Take 2-3 from the rotated primary section, then fill the rest from other sections
+    const primaryQuota = Math.min(primaryWords.length, Math.max(2, count - 1));
+    picked.push(...primaryWords.slice(0, primaryQuota));
+    for (const idx of otherWords) {
+      if (picked.length >= count) break;
+      picked.push(idx);
+    }
+    for (const idx of primaryWords.slice(primaryQuota)) {
+      if (picked.length >= count) break;
+      picked.push(idx);
+    }
+
+    return picked.sort((a, b) => a - b);
+  };
+
+  /**
+   * Generates plausible distractors from the same Article and other Articles of Faith.
+   */
+  const buildTier1Distractors = (article, expectedWords, perBlankCount = 3) => {
+    const excludeNorms = new Set(expectedWords.map(normalizeWord));
+    const desiredTotal = expectedWords.length * perBlankCount;
+
+    const sameArticlePool = [
+      ...(article.distractorWords || []),
+      ...(article.keyWords || [])
+    ];
+    const crossArticlePool = window.AOF_WORD_POOL || [];
+
+    const distractors = [];
+    const seen = new Set();
+
+    const tryAdd = (word) => {
+      const clean = String(word || "").replace(/[^a-zA-Z']/g, "");
+      const norm = normalizeWord(clean);
+      if (!clean || excludeNorms.has(norm) || seen.has(norm)) return;
+      seen.add(norm);
+      distractors.push(clean);
+    };
+
+    shuffle(sameArticlePool).forEach((w) => {
+      if (distractors.length < desiredTotal) tryAdd(w);
+    });
+    shuffle(crossArticlePool).forEach((w) => {
+      if (distractors.length < desiredTotal) tryAdd(w);
+    });
+
+    return distractors.slice(0, desiredTotal);
+  };
+
   const pickTargetTokenIndices = (tokens, keyWords, count) => {
     const keySet = new Set(keyWords.map(normalizeWord));
     const candidates = [];
@@ -144,12 +241,16 @@ window.AOF_LESSONS = (() => {
     setProgress(0);
 
     // =====================================================
-    // TIER 1: Word Choice (2-3 missing key words)
+    // TIER 1: Word Choice (Dynamic 3-4 blanks + rotating sections)
     // =====================================================
     if (tier === 1) {
       const tokens = tokenizeText(article.text);
-      const blankCount = tokens.length <= 22 ? 2 : 3;
-      const blankIndices = pickTargetTokenIndices(tokens, article.keyWords, blankCount);
+      const blankCount = tokens.length <= 22 ? 3 : 4;
+      const attempt = window.AOF_STORAGE ? window.AOF_STORAGE.getTier1Attempt(article.id) : 0;
+      if (window.AOF_STORAGE) {
+        window.AOF_STORAGE.incrementTier1Attempt(article.id);
+      }
+      const blankIndices = pickDynamicTier1Indices(tokens, article.keyWords, blankCount, attempt);
 
       const slots = blankIndices.map((tokenIdx, slotIdx) => ({
         slotIdx,
@@ -163,7 +264,12 @@ window.AOF_LESSONS = (() => {
         id: `c-${idx}`,
         text: s.expected
       }));
-      const distractorChoices = (article.distractorWords || []).slice(0, 3).map((w, idx) => ({
+      const distractorWords = buildTier1Distractors(
+        article,
+        slots.map((s) => s.expected),
+        3
+      );
+      const distractorChoices = distractorWords.map((w, idx) => ({
         id: `d-${idx}`,
         text: w
       }));
@@ -238,7 +344,7 @@ window.AOF_LESSONS = (() => {
           }
           chipBtn.addEventListener("click", () => {
             if (completed || isUsed) return;
-            window.AOF_AUDIO.playTap();
+            window.AOF_AUDIO.playWord(chip.text);
             hideFeedback();
             const targetSlot = slots[activeSlotIdx] || slots.find((s) => !s.filledText);
             if (!targetSlot) return;
@@ -360,7 +466,9 @@ window.AOF_LESSONS = (() => {
           btn.textContent = tile.text;
           btn.addEventListener("click", () => {
             if (completed) return;
-            window.AOF_AUDIO.playTap();
+            const words = tile.text.split(/\s+/).map((w) => w.replace(/[^a-zA-Z]/g, "")).filter(Boolean);
+            const keyMatch = words.find((w) => article.keyWords.some((k) => normalizeWord(k) === normalizeWord(w)));
+            window.AOF_AUDIO.playWord(keyMatch || words[0] || "");
             hideFeedback();
             placedIds.push(tile.id);
             renderTier2();

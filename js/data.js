@@ -251,3 +251,23 @@ window.AOF_DATA = [
     distractorWords: ["kind", "patient", "faithful"]
   }
 ];
+
+/**
+ * Shared pool of unique content & distractor words across all 13 Articles
+ * for dynamic distractor generation in Tier 1 and Word-Hunt Stream Fish.
+ */
+window.AOF_WORD_POOL = (() => {
+  const seen = new Set();
+  const pool = [];
+  window.AOF_DATA.forEach((article) => {
+    [...(article.keyWords || []), ...(article.distractorWords || [])].forEach((word) => {
+      const clean = word.replace(/[^a-zA-Z']/g, "");
+      const norm = clean.toLowerCase();
+      if (clean && !seen.has(norm)) {
+        seen.add(norm);
+        pool.push(clean);
+      }
+    });
+  });
+  return pool;
+})();
