@@ -1,0 +1,628 @@
+/**
+ * 4-Tier Progressive Learning Engine for Articles of Faith Quest
+ */
+window.AOF_LESSONS = (() => {
+  const TIER_INFO = {
+    1: {
+      label: "Tier 1: Word Choice",
+      instruction: "Tap the missing words below to complete the Article of Faith."
+    },
+    2: {
+      label: "Tier 2: Tile Order",
+      instruction: "Tap the phrase tiles in order to build the Article. Watch out for 2 trick tiles!"
+    },
+    3: {
+      label: "Tier 3: Fill-in-the-Blank",
+      instruction: "Type the missing key words. Need help? Tap Letter Hint!"
+    },
+    4: {
+      label: "Tier 4: Full Recall",
+      instruction: "Type the entire Article of Faith from memory!"
+    }
+  };
+
+  const shuffle = (arr) => {
+    const copy = [...arr];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  };
+
+  const normalizeWord = (str) =>
+    String(str || "")
+      .toLowerCase()
+      .replace(/[’']/g, "'")
+      .replace(/[^a-z0-9']/g, "")
+      .trim();
+
+  const normalizeFullText = (str) =>
+    String(str || "")
+      .toLowerCase()
+      .replace(/[’']/g, "'")
+      .replace(/[—–-]+/g, " ")
+      .replace(/[^a-z0-9'\s]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  /**
+   * Splits article text into word tokens while keeping punctuation attached cleanly.
+   */
+  const tokenizeText = (text) => {
+    const rawParts = text.replace(/—/g, "— ").split(/\s+/).filter(Boolean);
+    return rawParts.map((raw) => {
+      const match = raw.match(/^([^a-zA-Z0-9']*)([a-zA-Z0-9']+)([^a-zA-Z0-9']*)$/);
+      if (!match) {
+        return { raw, lead: "", core: raw, trail: "", isWord: false };
+      }
+      return {
+        raw,
+        lead: match[1],
+        core: match[2],
+        trail: match[3],
+        isWord: true
+      };
+    });
+  };
+
+  /**
+   * Selects N distinct token indices matching the article's keyWords.
+   */
+  const pickTargetTokenIndices = (tokens, keyWords, count) => {
+    const keySet = new Set(keyWords.map(normalizeWord));
+    const candidates = [];
+    const seenNormalized = new Set();
+
+    tokens.forEach((tok, idx) => {
+      if (!tok.isWord) return;
+      const norm = normalizeWord(tok.core);
+      if (keySet.has(norm) && !seenNormalized.has(norm)) {
+        candidates.push(idx);
+        seenNormalized.add(norm);
+      }
+    });
+
+    const chosen = shuffle(candidates).slice(0, Math.min(count, candidates.length));
+    return chosen.sort((a, b) => a - b);
+  };
+
+  const buildFirstLetterPeek = (text) => {
+    return text
+      .split(/\s+/)
+      .map((word) => {
+        const match = word.match(/^([^a-zA-Z0-9]*)([a-zA-Z0-9])([a-zA-Z0-9'’]*)(.*)$/);
+        if (!match) return word;
+        const hiddenLen = Math.min(match[3].length, 5);
+        return `${match[1]}${match[2]}${"_".repeat(hiddenLen)}${match[4]}`;
+      })
+      .join(" ");
+  };
+
+  const createController = ({
+    article,
+    tier,
+    stageEl,
+    instructionEl,
+    tierLabelEl,
+    progressFillEl,
+    feedbackEl,
+    primaryBtn,
+    secondaryBtn,
+    onVictory
+  }) => {
+    let completed = false;
+
+    const setProgress = (pct) => {
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      progressFillEl.style.width = `${clamped}%`;
+    };
+
+    const showFeedback = (type, message) => {
+      feedbackEl.className = `lesson-feedback ${type}`;
+      feedbackEl.textContent = message;
+      feedbackEl.classList.remove("hidden");
+    };
+
+    const hideFeedback = () => {
+      feedbackEl.classList.add("hidden");
+    };
+
+    const markVictory = () => {
+      completed = true;
+      setProgress(100);
+      onVictory(article.id, tier);
+    };
+
+    tierLabelEl.textContent = TIER_INFO[tier].label;
+    instructionEl.textContent = TIER_INFO[tier].instruction;
+    hideFeedback();
+    stageEl.innerHTML = "";
+    primaryBtn.disabled = false;
+    primaryBtn.textContent = "Check Answer";
+    secondaryBtn.classList.add("hidden");
+    setProgress(0);
+
+    // =====================================================
+    // TIER 1: Word Choice (2-3 missing key words)
+    // =====================================================
+    if (tier === 1) {
+      const tokens = tokenizeText(article.text);
+      const blankCount = tokens.length <= 22 ? 2 : 3;
+      const blankIndices = pickTargetTokenIndices(tokens, article.keyWords, blankCount);
+
+      const slots = blankIndices.map((tokenIdx, slotIdx) => ({
+        slotIdx,
+        tokenIdx,
+        expected: tokens[tokenIdx].core,
+        filledChipId: null,
+        filledText: ""
+      }));
+
+      const correctChoices = slots.map((s, idx) => ({
+        id: `c-${idx}`,
+        text: s.expected
+      }));
+      const distractorChoices = (article.distractorWords || []).slice(0, 3).map((w, idx) => ({
+        id: `d-${idx}`,
+        text: w
+      }));
+      const bankChips = shuffle([...correctChoices, ...distractorChoices]);
+
+      let activeSlotIdx = 0;
+
+      const promptBox = document.createElement("div");
+      promptBox.className = "scripture-prompt-box";
+
+      const bankBox = document.createElement("div");
+      bankBox.className = "choice-bank";
+
+      const renderTier1 = () => {
+        promptBox.innerHTML = "";
+        const blankMap = new Map(slots.map((s) => [s.tokenIdx, s]));
+
+        tokens.forEach((tok, idx) => {
+          const slot = blankMap.get(idx);
+          if (!slot) {
+            promptBox.appendChild(document.createTextNode(tok.raw + " "));
+            return;
+          }
+
+          if (tok.lead) {
+            promptBox.appendChild(document.createTextNode(tok.lead));
+          }
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "blank-slot";
+          if (slot.slotIdx === activeSlotIdx && !completed) {
+            btn.classList.add("active-slot");
+          }
+          if (slot.filledText) {
+            btn.classList.add("filled");
+            btn.textContent = slot.filledText;
+          } else {
+            btn.textContent = "______";
+          }
+          btn.setAttribute("aria-label", `Blank ${slot.slotIdx + 1}`);
+          btn.addEventListener("click", () => {
+            if (completed) return;
+            window.AOF_AUDIO.playTap();
+            hideFeedback();
+            if (slot.filledText) {
+              slot.filledChipId = null;
+              slot.filledText = "";
+            }
+            activeSlotIdx = slot.slotIdx;
+            renderTier1();
+          });
+          promptBox.appendChild(btn);
+
+          if (tok.trail) {
+            promptBox.appendChild(document.createTextNode(tok.trail));
+          }
+          promptBox.appendChild(document.createTextNode(" "));
+        });
+
+        const usedIds = new Set(slots.map((s) => s.filledChipId).filter(Boolean));
+        bankBox.innerHTML = "";
+        bankChips.forEach((chip) => {
+          const chipBtn = document.createElement("button");
+          chipBtn.type = "button";
+          chipBtn.className = "word-chip";
+          chipBtn.textContent = chip.text;
+          const isUsed = usedIds.has(chip.id);
+          if (isUsed) {
+            chipBtn.classList.add("used");
+            chipBtn.disabled = true;
+          }
+          chipBtn.addEventListener("click", () => {
+            if (completed || isUsed) return;
+            window.AOF_AUDIO.playTap();
+            hideFeedback();
+            const targetSlot = slots[activeSlotIdx] || slots.find((s) => !s.filledText);
+            if (!targetSlot) return;
+            targetSlot.filledChipId = chip.id;
+            targetSlot.filledText = chip.text;
+
+            const nextEmpty = slots.find((s) => !s.filledText);
+            if (nextEmpty) activeSlotIdx = nextEmpty.slotIdx;
+            renderTier1();
+          });
+          bankBox.appendChild(chipBtn);
+        });
+
+        const filledCount = slots.filter((s) => s.filledText).length;
+        setProgress((filledCount / slots.length) * 85);
+      };
+
+      stageEl.appendChild(promptBox);
+      stageEl.appendChild(bankBox);
+      renderTier1();
+
+      primaryBtn.onclick = () => {
+        if (completed) return;
+        const unfilled = slots.some((s) => !s.filledText);
+        if (unfilled) {
+          window.AOF_AUDIO.playWrong();
+          showFeedback("info", "Fill in all the blanks before checking!");
+          return;
+        }
+
+        const slotButtons = promptBox.querySelectorAll(".blank-slot");
+        let allCorrect = true;
+        slots.forEach((s, i) => {
+          const ok = normalizeWord(s.filledText) === normalizeWord(s.expected);
+          if (ok) {
+            slotButtons[i].classList.add("correct");
+          } else {
+            slotButtons[i].classList.add("wrong");
+            allCorrect = false;
+          }
+        });
+
+        if (allCorrect) {
+          markVictory();
+        } else {
+          window.AOF_AUDIO.playWrong();
+          showFeedback("error", "Almost! Tap a red word to clear it and try another choice.");
+        }
+      };
+    }
+
+    // =====================================================
+    // TIER 2: Tile Order (Phrase chunks + 2 distractors)
+    // =====================================================
+    else if (tier === 2) {
+      const correctChunks = article.chunks;
+      const distractors = (article.distractorChunks || []).slice(0, 2);
+
+      const allTiles = shuffle([
+        ...correctChunks.map((text, idx) => ({ id: `t-${idx}`, text, isDistractor: false })),
+        ...distractors.map((text, idx) => ({ id: `x-${idx}`, text, isDistractor: true }))
+      ]);
+
+      const placedIds = [];
+
+      const trayEl = document.createElement("div");
+      trayEl.className = "tile-tray";
+      trayEl.setAttribute("aria-label", "Your answer tray");
+
+      const bankEl = document.createElement("div");
+      bankEl.className = "tile-bank";
+      bankEl.setAttribute("aria-label", "Available phrase tiles");
+
+      secondaryBtn.textContent = "Clear Tray";
+      secondaryBtn.classList.remove("hidden");
+      secondaryBtn.onclick = () => {
+        if (completed) return;
+        window.AOF_AUDIO.playTap();
+        placedIds.length = 0;
+        hideFeedback();
+        renderTier2();
+      };
+
+      const renderTier2 = (validationResults = null) => {
+        trayEl.innerHTML = "";
+        if (placedIds.length === 0) {
+          const placeholder = document.createElement("span");
+          placeholder.style.color = "#94a3b8";
+          placeholder.style.fontWeight = "700";
+          placeholder.textContent = "Tap tiles below in order to build the Article...";
+          trayEl.appendChild(placeholder);
+        } else {
+          placedIds.forEach((id, pos) => {
+            const tile = allTiles.find((t) => t.id === id);
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "phrase-tile placed";
+            if (validationResults) {
+              btn.classList.add(validationResults[pos] ? "tile-correct" : "tile-wrong");
+            }
+            btn.textContent = tile.text;
+            btn.addEventListener("click", () => {
+              if (completed) return;
+              window.AOF_AUDIO.playTap();
+              hideFeedback();
+              placedIds.splice(pos, 1);
+              renderTier2();
+            });
+            trayEl.appendChild(btn);
+          });
+        }
+
+        bankEl.innerHTML = "";
+        allTiles.forEach((tile) => {
+          if (placedIds.includes(tile.id)) return;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "phrase-tile";
+          btn.textContent = tile.text;
+          btn.addEventListener("click", () => {
+            if (completed) return;
+            window.AOF_AUDIO.playTap();
+            hideFeedback();
+            placedIds.push(tile.id);
+            renderTier2();
+          });
+          bankEl.appendChild(btn);
+        });
+
+        setProgress((placedIds.length / correctChunks.length) * 85);
+      };
+
+      stageEl.appendChild(trayEl);
+      stageEl.appendChild(bankEl);
+      renderTier2();
+
+      primaryBtn.onclick = () => {
+        if (completed) return;
+        if (placedIds.length === 0) {
+          window.AOF_AUDIO.playWrong();
+          showFeedback("info", "Tap the tiles below to place them in order first!");
+          return;
+        }
+
+        const placedTiles = placedIds.map((id) => allTiles.find((t) => t.id === id));
+        const hasDistractor = placedTiles.some((t) => t.isDistractor);
+        const validation = placedTiles.map((t, idx) => !t.isDistractor && t.text === correctChunks[idx]);
+        const isExact =
+          !hasDistractor &&
+          placedTiles.length === correctChunks.length &&
+          validation.every(Boolean);
+
+        renderTier2(validation);
+
+        if (isExact) {
+          markVictory();
+        } else {
+          window.AOF_AUDIO.playWrong();
+          if (hasDistractor) {
+            showFeedback("error", "One of your tiles is a trick tile! Tap any red tile to remove it.");
+          } else if (placedTiles.length < correctChunks.length) {
+            showFeedback("info", "You're missing a tile! Keep adding the remaining phrases.");
+          } else {
+            showFeedback("error", "Some tiles are out of order. Tap red tiles to move them back!");
+          }
+        }
+      };
+    }
+
+    // =====================================================
+    // TIER 3: Fill-in-the-Blank Typing (~40% of key words)
+    // =====================================================
+    else if (tier === 3) {
+      const tokens = tokenizeText(article.text);
+      const uniqueKeyCount = new Set(article.keyWords.map(normalizeWord)).size;
+      const blankCount = Math.max(2, Math.round(uniqueKeyCount * 0.4));
+      const blankIndices = pickTargetTokenIndices(tokens, article.keyWords, blankCount);
+      const blankSet = new Set(blankIndices);
+
+      const promptBox = document.createElement("div");
+      promptBox.className = "scripture-prompt-box";
+
+      const inputs = [];
+      let activeInput = null;
+
+      tokens.forEach((tok) => {
+        const idx = tokens.indexOf(tok);
+        if (!blankSet.has(idx)) {
+          promptBox.appendChild(document.createTextNode(tok.raw + " "));
+          return;
+        }
+
+        if (tok.lead) promptBox.appendChild(document.createTextNode(tok.lead));
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "inline-blank-input";
+        input.autocomplete = "off";
+        input.autocapitalize = "off";
+        input.spellcheck = false;
+        input.dataset.answer = tok.core;
+        input.style.width = `${Math.max(105, tok.core.length * 14 + 26)}px`;
+        input.setAttribute("aria-label", "Missing word");
+
+        input.addEventListener("focus", () => {
+          activeInput = input;
+        });
+
+        input.addEventListener("input", () => {
+          input.classList.remove("correct", "wrong");
+          hideFeedback();
+          const filled = inputs.filter((inp) => inp.value.trim().length > 0).length;
+          setProgress((filled / inputs.length) * 85);
+        });
+
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            primaryBtn.click();
+          }
+        });
+
+        inputs.push(input);
+        promptBox.appendChild(input);
+
+        if (tok.trail) promptBox.appendChild(document.createTextNode(tok.trail));
+        promptBox.appendChild(document.createTextNode(" "));
+      });
+
+      stageEl.appendChild(promptBox);
+      if (inputs[0]) {
+        activeInput = inputs[0];
+        setTimeout(() => inputs[0].focus(), 60);
+      }
+
+      secondaryBtn.textContent = "💡 Letter Hint";
+      secondaryBtn.classList.remove("hidden");
+      secondaryBtn.onclick = () => {
+        if (completed) return;
+        window.AOF_AUDIO.playTap();
+        const targetInput =
+          (activeInput && normalizeWord(activeInput.value) !== normalizeWord(activeInput.dataset.answer)
+            ? activeInput
+            : null) ||
+          inputs.find((inp) => normalizeWord(inp.value) !== normalizeWord(inp.dataset.answer));
+
+        if (!targetInput) return;
+        const answer = targetInput.dataset.answer;
+        const currentLen = targetInput.value.trim().length;
+        const nextLen = Math.min(answer.length, currentLen + 1);
+        targetInput.value = answer.slice(0, nextLen);
+        targetInput.classList.remove("wrong");
+        targetInput.focus();
+
+        const filled = inputs.filter((inp) => inp.value.trim().length > 0).length;
+        setProgress((filled / inputs.length) * 85);
+      };
+
+      primaryBtn.onclick = () => {
+        if (completed) return;
+        let allCorrect = true;
+        let emptyCount = 0;
+
+        inputs.forEach((inp) => {
+          const userVal = normalizeWord(inp.value);
+          const expectedVal = normalizeWord(inp.dataset.answer);
+          if (!userVal) emptyCount++;
+          if (userVal === expectedVal) {
+            inp.classList.remove("wrong");
+            inp.classList.add("correct");
+          } else {
+            inp.classList.remove("correct");
+            inp.classList.add("wrong");
+            allCorrect = false;
+          }
+        });
+
+        if (allCorrect) {
+          markVictory();
+        } else {
+          window.AOF_AUDIO.playWrong();
+          if (emptyCount > 0) {
+            showFeedback("info", "Fill in all the blanks (or use Letter Hint if you get stuck!).");
+          } else {
+            showFeedback("error", "Check the highlighted words—tap Letter Hint if you need a clue!");
+          }
+        }
+      };
+    }
+
+    // =====================================================
+    // TIER 4: Full Recall (Clean typing area + word counter + Peek First Letters)
+    // =====================================================
+    else if (tier === 4) {
+      const targetWords = normalizeFullText(article.text).split(" ").filter(Boolean);
+      let peekVisible = false;
+
+      const peekBox = document.createElement("div");
+      peekBox.className = "recall-peek-box hidden";
+      peekBox.textContent = buildFirstLetterPeek(article.text);
+
+      const textarea = document.createElement("textarea");
+      textarea.className = "recall-textarea";
+      textarea.placeholder = `Type Article of Faith ${article.id} from memory...`;
+      textarea.spellcheck = false;
+
+      const metaRow = document.createElement("div");
+      metaRow.className = "recall-meta";
+      const counterSpan = document.createElement("span");
+      counterSpan.textContent = `0 / ${targetWords.length} words`;
+      const tipSpan = document.createElement("span");
+      tipSpan.textContent = "Capitalization & punctuation are forgiven!";
+      metaRow.appendChild(counterSpan);
+      metaRow.appendChild(tipSpan);
+
+      textarea.addEventListener("input", () => {
+        hideFeedback();
+        const typedWords = normalizeFullText(textarea.value).split(" ").filter(Boolean);
+        counterSpan.textContent = `${typedWords.length} / ${targetWords.length} words`;
+        setProgress(Math.min(90, (typedWords.length / targetWords.length) * 90));
+      });
+
+      stageEl.appendChild(peekBox);
+      stageEl.appendChild(textarea);
+      stageEl.appendChild(metaRow);
+
+      setTimeout(() => textarea.focus(), 60);
+
+      secondaryBtn.textContent = "👀 Peek First Letters";
+      secondaryBtn.classList.remove("hidden");
+      secondaryBtn.onclick = () => {
+        window.AOF_AUDIO.playTap();
+        peekVisible = !peekVisible;
+        peekBox.classList.toggle("hidden", !peekVisible);
+        secondaryBtn.textContent = peekVisible ? "🙈 Hide First Letters" : "👀 Peek First Letters";
+      };
+
+      primaryBtn.onclick = () => {
+        if (completed) return;
+        const userNorm = normalizeFullText(textarea.value);
+        const targetNorm = normalizeFullText(article.text);
+
+        if (!userNorm) {
+          window.AOF_AUDIO.playWrong();
+          showFeedback("info", "Type the Article of Faith in the box above first!");
+          return;
+        }
+
+        if (userNorm === targetNorm) {
+          markVictory();
+          return;
+        }
+
+        const userWords = userNorm.split(" ");
+        let firstDiffIdx = -1;
+        const maxLen = Math.max(userWords.length, targetWords.length);
+        for (let i = 0; i < maxLen; i++) {
+          if (userWords[i] !== targetWords[i]) {
+            firstDiffIdx = i;
+            break;
+          }
+        }
+
+        window.AOF_AUDIO.playWrong();
+        if (firstDiffIdx >= 0) {
+          const gotWord = userWords[firstDiffIdx] || "(missing)";
+          const expectedWord = targetWords[firstDiffIdx] || "(extra word)";
+          showFeedback(
+            "error",
+            `So close! Word #${firstDiffIdx + 1}: you wrote "${gotWord}", expected "${expectedWord}".`
+          );
+        } else {
+          showFeedback("error", "Almost there! Double check your words and try again.");
+        }
+      };
+    }
+
+    return {
+      isCompleted: () => completed
+    };
+  };
+
+  return {
+    TIER_INFO,
+    createController
+  };
+})();

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Articles of Faith Quest</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top HUD Header -->
+    <header class="top-hud" id="top-hud">
+      <div class="hud-left">
+        <button id="btn-home" class="btn-icon hidden" aria-label="Back to Quest Map" title="Back to Map">
+          <span class="icon-svg" aria-hidden="true">←</span>
+        </button>
+        <div class="brand-badge">
+          <span class="brand-emblem" aria-hidden="true">📜</span>
+          <div class="brand-text">
+            <h1 class="app-title">Articles of Faith Quest</h1>
+            <p class="app-subtitle" id="hud-subtitle">13 Stepping Stones to Memorize</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-stats" aria-label="Player Progress">
+        <div class="stat-pill stat-streak" title="Daily Streak">
+          <span class="stat-icon" aria-hidden="true">🔥</span>
+          <span class="stat-value" id="stat-streak">0</span>
+          <span class="stat-label">Streak</span>
+        </div>
+        <div class="stat-pill stat-stars" title="Stars Earned (3 Stars = 1 Stream Token)">
+          <span class="stat-icon" aria-hidden="true">⭐</span>
+          <span class="stat-value" id="stat-stars">0</span>
+          <span class="stat-sub" id="stat-next-token">(0/3)</span>
+        </div>
+        <div class="stat-pill stat-tokens" title="Stream Tokens for Fish Arcade">
+          <span class="stat-icon" aria-hidden="true">🐟</span>
+          <span class="stat-value" id="stat-tokens">0</span>
+          <span class="stat-label">Tokens</span>
+        </div>
+        <button id="btn-sound" class="btn-icon btn-sound" aria-label="Toggle Sound Effects" title="Sound On/Off">
+          <span id="sound-icon" aria-hidden="true">🔊</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Quest Map View -->
+    <main id="view-map" class="view-section active" aria-label="Quest Map">
+      <section class="hero-banner">
+        <div class="hero-info">
+          <div class="hero-progress-header">
+            <span class="hero-badge">Quest Progress</span>
+            <span class="hero-count" id="map-mastery-count">0 / 52 Tiers Mastered</span>
+          </div>
+          <div class="progress-track hero-track" role="progressbar" aria-valuemin="0" aria-valuemax="52" aria-valuenow="0" id="map-progress-bar">
+            <div class="progress-fill" id="map-progress-fill" style="width: 0%;"></div>
+          </div>
+          <p class="hero-tip" id="hero-tip">Complete any tier to earn 1 Star. Every 3 Stars unlocks a Stream Token for the Fish Arcade!</p>
+        </div>
+
+        <div class="arcade-card">
+          <div class="arcade-card-top">
+            <span class="arcade-fish-icon" aria-hidden="true">🐠</span>
+            <div>
+              <h2 class="arcade-title">Stream Fish Arcade</h2>
+              <p class="arcade-desc">45-second growing fish adventure!</p>
+            </div>
+          </div>
+          <button id="btn-play-fish" class="btn btn-arcade btn-chunky">
+            <span>Play Game</span>
+            <span class="token-cost">1 🐟</span>
+          </button>
+          <p class="arcade-best" id="arcade-best-score">Best Score: 0</p>
+        </div>
+      </section>
+
+      <section class="map-grid-wrapper">
+        <div class="map-filters" role="group" aria-label="Filter Articles">
+          <button class="filter-chip active" data-filter="all">All 13</button>
+          <button class="filter-chip" data-filter="in-progress">In Progress</button>
+          <button class="filter-chip" data-filter="mastered">Mastered</button>
+        </div>
+        <div id="articles-grid" class="articles-grid"></div>
+      </section>
+    </main>
+
+    <!-- Lesson View (4-Tier Learning Engine) -->
+    <section id="view-lesson" class="view-section hidden" aria-label="Article Lesson">
+      <div id="lesson-bg" class="lesson-bg" data-article="1">
+        <img id="lesson-bg-img" class="lesson-bg-img" alt="" aria-hidden="true">
+        <div class="lesson-bg-scenery" aria-hidden="true">
+          <div class="scenery-sun"></div>
+          <div class="scenery-hill scenery-hill-back"></div>
+          <div class="scenery-hill scenery-hill-mid"></div>
+          <div class="scenery-hill scenery-hill-front"></div>
+        </div>
+        <div class="lesson-bg-overlay"></div>
+      </div>
+
+      <div class="lesson-container">
+        <div class="lesson-topbar">
+          <div class="lesson-progress-wrap">
+            <div class="progress-track lesson-track">
+              <div class="progress-fill" id="lesson-progress-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+          <div class="tier-tabs" id="tier-tabs" role="tablist" aria-label="Learning Tiers">
+            <button class="tier-tab" data-tier="1" role="tab">1. Choice</button>
+            <button class="tier-tab" data-tier="2" role="tab">2. Order</button>
+            <button class="tier-tab" data-tier="3" role="tab">3. Blanks</button>
+            <button class="tier-tab" data-tier="4" role="tab">4. Recall</button>
+          </div>
+        </div>
+
+        <article class="lesson-card" id="lesson-card">
+          <div class="lesson-card-header">
+            <div class="lesson-badge-group">
+              <span class="article-pill" id="lesson-article-num">Article 1</span>
+              <span class="tier-pill" id="lesson-tier-label">Tier 1: Word Choice</span>
+            </div>
+            <button id="btn-peek-reference" class="btn btn-soft btn-small" type="button">
+              👁️ Read Full Text
+            </button>
+          </div>
+
+          <p class="lesson-instruction" id="lesson-instruction"></p>
+
+          <!-- Dynamic Lesson Stage -->
+          <div id="lesson-stage" class="lesson-stage"></div>
+
+          <!-- Feedback Banner -->
+          <div id="lesson-feedback" class="lesson-feedback hidden" role="status" aria-live="polite"></div>
+
+          <!-- Action Footer -->
+          <div class="lesson-actions" id="lesson-actions">
+            <button id="btn-lesson-secondary" class="btn btn-soft btn-chunky hidden" type="button"></button>
+            <button id="btn-lesson-primary" class="btn btn-primary btn-chunky" type="button">Check Answer</button>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Stream Fish Mini-Game View -->
+    <section id="view-fishgame" class="view-section hidden" aria-label="Stream Fish Mini-Game">
+      <div class="fish-shell">
+        <div class="fish-hud">
+          <div class="fish-hud-item">
+            <span class="fish-hud-label">Time</span>
+            <span class="fish-hud-val" id="fish-timer">45s</span>
+          </div>
+          <div class="fish-hud-item">
+            <span class="fish-hud-label">Size Tier</span>
+            <span class="fish-hud-val" id="fish-size-label">1 / 5 (Minnow)</span>
+          </div>
+          <div class="fish-hud-item fish-growth-wrap">
+            <span class="fish-hud-label">Growth</span>
+            <div class="progress-track fish-track">
+              <div class="progress-fill" id="fish-growth-fill" style="width: 0%;"></div>
+            </div>
+          </div>
+          <div class="fish-hud-item">
+            <span class="fish-hud-label">Hearts</span>
+            <span class="fish-hud-val" id="fish-hearts">❤️❤️❤️</span>
+          </div>
+          <div class="fish-hud-item">
+            <span class="fish-hud-label">Score</span>
+            <span class="fish-hud-val" id="fish-score">0</span>
+          </div>
+        </div>
+
+        <div class="fish-canvas-wrap">
+          <canvas id="fish-canvas" width="900" height="540"></canvas>
+          <div id="fish-overlay" class="fish-overlay hidden">
+            <div class="fish-modal">
+              <h2 id="fish-modal-title">Stream Fish Adventure!</h2>
+              <p id="fish-modal-msg">Steer with your finger, mouse, or arrow keys. Eat smaller fish to grow bigger—avoid larger fish!</p>
+              <div id="fish-modal-stats" class="fish-modal-stats hidden"></div>
+              <div class="fish-modal-actions">
+                <button id="btn-fish-replay" class="btn btn-arcade btn-chunky hidden">Play Again (1 🐟)</button>
+                <button id="btn-fish-exit" class="btn btn-primary btn-chunky">Back to Map</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="fish-controls-hint">Tip: Move with touch, mouse, or Arrow / WASD keys. Eat fish smaller than you!</p>
+      </div>
+    </section>
+
+    <!-- Reference Modal -->
+    <div id="modal-reference" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ref-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="ref-modal-title">Article of Faith 1</h2>
+          <button id="btn-close-ref" class="btn-icon" aria-label="Close">✕</button>
+        </div>
+        <p id="ref-modal-text" class="ref-scripture-text"></p>
+        <div class="modal-footer">
+          <button id="btn-close-ref-2" class="btn btn-primary btn-chunky">Got It!</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Celebration Confetti Canvas -->
+    <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/lessons.js"></script>
+  <script src="js/fishgame.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
