@@ -123,9 +123,9 @@
     statTokens.textContent = String(state.tokens || 0);
 
     const masteredCount = STORAGE.getMasteredTierCount(state);
-    mapMasteryCount.textContent = `${masteredCount} / 52 Tiers Mastered`;
+    mapMasteryCount.textContent = `${masteredCount} / 39 Tiers Mastered`;
     mapProgressBar.setAttribute("aria-valuenow", String(masteredCount));
-    mapProgressFill.style.width = `${Math.round((masteredCount / 52) * 100)}%`;
+    mapProgressFill.style.width = `${Math.round((masteredCount / 39) * 100)}%`;
 
     arcadeBestScore.textContent = `Best Score: ${state.fishBestScore || 0}`;
     btnPlayFish.disabled = (state.tokens || 0) < 1;
@@ -157,8 +157,8 @@
     articlesGrid.innerHTML = "";
 
     ARTICLES.forEach((article) => {
-      const doneTiers = state.mastered[String(article.id)] || [];
-      const isMastered = doneTiers.length === 4;
+      const doneTiers = (state.mastered[String(article.id)] || []).filter((t) => t >= 1 && t <= 3);
+      const isMastered = doneTiers.length === 3;
 
       if (currentFilter === "mastered" && !isMastered) return;
       if (currentFilter === "in-progress" && (doneTiers.length === 0 || isMastered)) return;
@@ -166,24 +166,24 @@
       const card = document.createElement("article");
       card.className = `article-card${isMastered ? " is-mastered" : ""}`;
 
-      const nextTier = [1, 2, 3, 4].find((t) => !doneTiers.includes(t)) || 1;
+      const nextTier = [1, 2, 3].find((t) => !doneTiers.includes(t)) || 1;
 
       card.innerHTML = `
         <div>
           <div class="article-card-top">
             <span class="article-num-badge">Article ${article.id}</span>
-            <span>${isMastered ? "🏆 Mastered" : `${doneTiers.length}/4 Tiers`}</span>
+            <span>${isMastered ? "👑 Mastered" : `${doneTiers.length}/3 Tiers`}</span>
           </div>
           <h3 class="article-theme-title">${article.title}</h3>
           <p class="article-preview">${article.text}</p>
         </div>
         <div class="tier-dots" role="group" aria-label="Article ${article.id} Tiers">
-          ${[1, 2, 3, 4]
+          ${[1, 2, 3]
             .map((t) => {
               const done = doneTiers.includes(t);
               return `<button type="button" class="tier-dot tier-dot-btn${done ? " done" : ""}" data-tier="${t}">
                 <span>${done ? "⭐" : `T${t}`}</span>
-                <span>${["Choice", "Order", "Blanks", "Recall"][t - 1]}</span>
+                <span>${["Choice", "Phrases", "Mastery"][t - 1]}</span>
               </button>`;
             })
             .join("")}
@@ -291,14 +291,14 @@
         });
 
         btnLessonSecondary.classList.add("hidden");
-        if (completedTier < 4) {
+        if (completedTier < 3) {
           btnLessonPrimary.textContent = `Next: Tier ${completedTier + 1} →`;
           btnLessonPrimary.onclick = () => {
             AUDIO.playTap();
             openLesson(id, completedTier + 1);
           };
         } else {
-          btnLessonPrimary.textContent = "Back to Quest Map 🏆";
+          btnLessonPrimary.textContent = "Back to Quest Map 👑";
           btnLessonPrimary.onclick = () => {
             AUDIO.playTap();
             showView("map");
@@ -388,7 +388,14 @@
   });
 
   btnListenVerse.addEventListener("click", () => {
-    AUDIO.playVerse(activeArticleId);
+    if (AUDIO.AudioPlayer.isVersePlaying()) {
+      AUDIO.stopVerse();
+      return;
+    }
+    AUDIO.AudioPlayer.playVerse(activeArticleId, (isPlaying) => {
+      btnListenVerse.textContent = isPlaying ? "🔊 Playing..." : "🔊 Listen to Verse";
+      btnListenVerse.classList.toggle("is-playing", isPlaying);
+    });
   });
 
   btnPeekReference.addEventListener("click", () => {

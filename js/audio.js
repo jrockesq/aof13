@@ -1,12 +1,13 @@
 /**
  * AudioPlayer & Web Audio API sound synthesizer
  * Plays pre-generated ElevenLabs MP3 clips when available,
- * failing silently and falling back to Web Audio API synth sounds.
+ * falling back to Web Audio API synth sounds on error.
  */
 window.AOF_AUDIO = (() => {
   let ctx = null;
   let enabled = true;
   let activeVerseAudio = null;
+  let activeVerseStateCb = null;
   const missingAudioUrls = new Set();
 
   const ensureContext = () => {
@@ -21,6 +22,15 @@ window.AOF_AUDIO = (() => {
     }
     return ctx;
   };
+
+  // Resume AudioContext on every pointer/click gesture for strict browser autoplay policies
+  if (typeof document !== "undefined") {
+    const unlockAudio = () => {
+      if (enabled) ensureContext();
+    };
+    document.addEventListener("pointerdown", unlockAudio, { passive: true });
+    document.addEventListener("click", unlockAudio, { passive: true });
+  }
 
   const playTone = (freq, duration, type = "sine", volume = 0.16, delay = 0, slideTo = null) => {
     const audio = ensureContext();
@@ -91,22 +101,27 @@ window.AOF_AUDIO = (() => {
       }
       activeVerseAudio = null;
     }
+    if (activeVerseStateCb) {
+      const cb = activeVerseStateCb;
+      activeVerseStateCb = null;
+      cb(false);
+    }
   };
 
   const setEnabled = (val) => {
     enabled = Boolean(val);
     if (!enabled) {
       stopVerse();
+    } else {
+      ensureContext();
     }
   };
 
-  /**
-   * Attempts to play an MP3 file silently; falls back to synth on missing/error.
-   */
-  const playMp3WithFallback = (url, fallbackFn, isVerse = false) => {
+  const playMp3WithFallback = (url, fallbackFn, isVerse = false, onStateChange = null) => {
     if (!enabled) return;
 
     if (missingAudioUrls.has(url)) {
+      if (isVerse && onStateChange) onStateChange(false);
       if (fallbackFn) fallbackFn();
       return;
     }
@@ -114,35 +129,56 @@ window.AOF_AUDIO = (() => {
     try {
       if (isVerse) {
         stopVerse();
+        activeVerseStateCb = onStateChange;
+        if (onStateChange) onStateChange(true);
       }
+
       const audio = new Audio(url);
       audio.preload = "auto";
       let handledFallback = false;
 
-      const triggerFallback = () => {
+      const triggerFallback = (reason) => {
         if (handledFallback) return;
         handledFallback = true;
+        if (reason) {
+          console.warn(`[AOF AudioPlayer] Playback failed for ${url}:`, reason);
+        }
         missingAudioUrls.add(url);
         if (isVerse && activeVerseAudio === audio) {
-          activeVerseAudio = null;
+          stopVerse();
         }
         if (fallbackFn) fallbackFn();
       };
 
-      audio.addEventListener("error", triggerFallback, { once: true });
+      audio.addEventListener(
+        "error",
+        () => triggerFallback("Media error or file not found"),
+        { once: true }
+      );
+
       if (isVerse) {
         activeVerseAudio = audio;
-        audio.addEventListener("ended", () => {
-          if (activeVerseAudio === audio) activeVerseAudio = null;
-        }, { once: true });
+        audio.addEventListener(
+          "ended",
+          () => {
+            if (activeVerseAudio === audio) {
+              stopVerse();
+            }
+          },
+          { once: true }
+        );
       }
 
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(triggerFallback);
+        playPromise.catch((err) => {
+          triggerFallback(err && err.message ? err.message : err);
+        });
       }
-    } catch {
+    } catch (err) {
+      console.warn(`[AOF AudioPlayer] Exception playing ${url}:`, err);
       missingAudioUrls.add(url);
+      if (isVerse) stopVerse();
       if (fallbackFn) fallbackFn();
     }
   };
@@ -151,10 +187,14 @@ window.AOF_AUDIO = (() => {
     String(word || "").toLowerCase().replace(/[^a-z]/g, "");
 
   const AudioPlayer = {
-    playVerse(articleId) {
+    playVerse(articleId, onStateChange = null) {
       const padded = String(articleId).padStart(2, "0");
       const url = `assets/audio/verses/aof_${padded}.mp3`;
-      playMp3WithFallback(url, playTap, true);
+      playMp3WithFallback(url, playTap, true, onStateChange);
+    },
+
+    isVersePlaying() {
+      return Boolean(activeVerseAudio && !activeVerseAudio.paused);
     },
 
     playWord(word, fallbackFn = playTap) {
@@ -164,7 +204,7 @@ window.AOF_AUDIO = (() => {
         return;
       }
       const url = `assets/audio/words/${clean}.mp3`;
-      playMp3WithFallback(url, fallbackFn, false);
+      playMp3WithFallback(url, fallbackFn, false, null);
     },
 
     stopVerse

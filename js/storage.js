@@ -138,7 +138,8 @@ window.AOF_STORAGE = (() => {
   const getMasteredTierCount = (state) => {
     let total = 0;
     for (const key of Object.keys(state.mastered || {})) {
-      total += (state.mastered[key] || []).length;
+      const tiers = (state.mastered[key] || []).filter((t) => t >= 1 && t <= 3);
+      total += tiers.length;
     }
     return total;
   };

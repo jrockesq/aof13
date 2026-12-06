@@ -25,6 +25,21 @@ DEFAULT_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "21m00Tcm4TlvDq8ikWAM")
 DEFAULT_MODEL_ID = "eleven_multilingual_v2"
 
 
+def load_env_file(env_path: Path) -> None:
+    """Load key=value pairs from a .env file into os.environ if not already set."""
+    if not env_path.exists():
+        return
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip().strip('"').strip("'")
+        if k and k not in os.environ:
+            os.environ[k] = v
+
+
 def parse_aof_data(data_js_path: Path) -> list[dict]:
     """Parse window.AOF_DATA array from js/data.js into Python dicts."""
     content = data_js_path.read_text(encoding="utf-8")
@@ -95,6 +110,9 @@ def main() -> int:
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
+    load_env_file(repo_root / ".env")
+    load_env_file(Path("E:/AITools/MusicalTableRead/.env"))
+
     data_js_path = repo_root / "js" / "data.js"
     verses_dir = repo_root / "assets" / "audio" / "verses"
     words_dir = repo_root / "assets" / "audio" / "words"

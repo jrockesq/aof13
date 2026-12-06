@@ -8,16 +8,12 @@ window.AOF_LESSONS = (() => {
       instruction: "Tap the missing words below to complete the Article of Faith."
     },
     2: {
-      label: "Tier 2: Tile Order",
+      label: "Tier 2: Phrase Builder",
       instruction: "Tap the phrase tiles in order to build the Article. Watch out for 2 trick tiles!"
     },
     3: {
-      label: "Tier 3: Fill-in-the-Blank",
-      instruction: "Type the missing key words. Need help? Tap Letter Hint!"
-    },
-    4: {
-      label: "Tier 4: Full Recall",
-      instruction: "Type the entire Article of Faith from memory!"
+      label: "Tier 3: Full Mastery",
+      instruction: "Tap every word in order to build the full Article, or switch to Typing!"
     }
   };
 
@@ -517,211 +513,241 @@ window.AOF_LESSONS = (() => {
     }
 
     // =====================================================
-    // TIER 3: Fill-in-the-Blank Typing (~40% of key words)
+    // TIER 3: Full Mastery (Word-by-Word Nodes default + Typing toggle)
     // =====================================================
     else if (tier === 3) {
-      const tokens = tokenizeText(article.text);
-      const uniqueKeyCount = new Set(article.keyWords.map(normalizeWord)).size;
-      const blankCount = Math.max(2, Math.round(uniqueKeyCount * 0.4));
-      const blankIndices = pickTargetTokenIndices(tokens, article.keyWords, blankCount);
-      const blankSet = new Set(blankIndices);
-
-      const promptBox = document.createElement("div");
-      promptBox.className = "scripture-prompt-box";
-
-      const inputs = [];
-      let activeInput = null;
-
-      tokens.forEach((tok) => {
-        const idx = tokens.indexOf(tok);
-        if (!blankSet.has(idx)) {
-          promptBox.appendChild(document.createTextNode(tok.raw + " "));
-          return;
-        }
-
-        if (tok.lead) promptBox.appendChild(document.createTextNode(tok.lead));
-
-        const input = document.createElement("input");
-        input.type = "text";
-        input.className = "inline-blank-input";
-        input.autocomplete = "off";
-        input.autocapitalize = "off";
-        input.spellcheck = false;
-        input.dataset.answer = tok.core;
-        input.style.width = `${Math.max(105, tok.core.length * 14 + 26)}px`;
-        input.setAttribute("aria-label", "Missing word");
-
-        input.addEventListener("focus", () => {
-          activeInput = input;
-        });
-
-        input.addEventListener("input", () => {
-          input.classList.remove("correct", "wrong");
-          hideFeedback();
-          const filled = inputs.filter((inp) => inp.value.trim().length > 0).length;
-          setProgress((filled / inputs.length) * 85);
-        });
-
-        input.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            primaryBtn.click();
-          }
-        });
-
-        inputs.push(input);
-        promptBox.appendChild(input);
-
-        if (tok.trail) promptBox.appendChild(document.createTextNode(tok.trail));
-        promptBox.appendChild(document.createTextNode(" "));
-      });
-
-      stageEl.appendChild(promptBox);
-      if (inputs[0]) {
-        activeInput = inputs[0];
-        setTimeout(() => inputs[0].focus(), 60);
-      }
-
-      secondaryBtn.textContent = "💡 Letter Hint";
-      secondaryBtn.classList.remove("hidden");
-      secondaryBtn.onclick = () => {
-        if (completed) return;
-        window.AOF_AUDIO.playTap();
-        const targetInput =
-          (activeInput && normalizeWord(activeInput.value) !== normalizeWord(activeInput.dataset.answer)
-            ? activeInput
-            : null) ||
-          inputs.find((inp) => normalizeWord(inp.value) !== normalizeWord(inp.dataset.answer));
-
-        if (!targetInput) return;
-        const answer = targetInput.dataset.answer;
-        const currentLen = targetInput.value.trim().length;
-        const nextLen = Math.min(answer.length, currentLen + 1);
-        targetInput.value = answer.slice(0, nextLen);
-        targetInput.classList.remove("wrong");
-        targetInput.focus();
-
-        const filled = inputs.filter((inp) => inp.value.trim().length > 0).length;
-        setProgress((filled / inputs.length) * 85);
-      };
-
-      primaryBtn.onclick = () => {
-        if (completed) return;
-        let allCorrect = true;
-        let emptyCount = 0;
-
-        inputs.forEach((inp) => {
-          const userVal = normalizeWord(inp.value);
-          const expectedVal = normalizeWord(inp.dataset.answer);
-          if (!userVal) emptyCount++;
-          if (userVal === expectedVal) {
-            inp.classList.remove("wrong");
-            inp.classList.add("correct");
-          } else {
-            inp.classList.remove("correct");
-            inp.classList.add("wrong");
-            allCorrect = false;
-          }
-        });
-
-        if (allCorrect) {
-          markVictory();
-        } else {
-          window.AOF_AUDIO.playWrong();
-          if (emptyCount > 0) {
-            showFeedback("info", "Fill in all the blanks (or use Letter Hint if you get stuck!).");
-          } else {
-            showFeedback("error", "Check the highlighted words—tap Letter Hint if you need a clue!");
-          }
-        }
-      };
-    }
-
-    // =====================================================
-    // TIER 4: Full Recall (Clean typing area + word counter + Peek First Letters)
-    // =====================================================
-    else if (tier === 4) {
-      const targetWords = normalizeFullText(article.text).split(" ").filter(Boolean);
+      let mode = "nodes"; // "nodes" | "typing"
+      const wordTokens = article.text
+        .replace(/—/g, "— ")
+        .split(/\s+/)
+        .filter(Boolean);
+      const expectedNorms = wordTokens.map((w) => normalizeWord(w));
+      const allWordNodes = shuffle(
+        wordTokens.map((raw, idx) => ({
+          id: `wn-${idx}`,
+          raw,
+          norm: normalizeWord(raw)
+        }))
+      );
+      const placedNodeIds = [];
       let peekVisible = false;
 
-      const peekBox = document.createElement("div");
-      peekBox.className = "recall-peek-box hidden";
-      peekBox.textContent = buildFirstLetterPeek(article.text);
+      const modeBar = document.createElement("div");
+      modeBar.className = "tier3-mode-bar";
+      const modeHint = document.createElement("span");
+      modeHint.style.fontWeight = "700";
+      modeHint.style.color = "#475569";
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "btn btn-soft btn-small";
+      modeBar.appendChild(modeHint);
+      modeBar.appendChild(toggleBtn);
 
-      const textarea = document.createElement("textarea");
-      textarea.className = "recall-textarea";
-      textarea.placeholder = `Type Article of Faith ${article.id} from memory...`;
-      textarea.spellcheck = false;
+      const modeBody = document.createElement("div");
+      modeBody.style.display = "flex";
+      modeBody.style.flexDirection = "column";
+      modeBody.style.gap = "14px";
 
-      const metaRow = document.createElement("div");
-      metaRow.className = "recall-meta";
-      const counterSpan = document.createElement("span");
-      counterSpan.textContent = `0 / ${targetWords.length} words`;
-      const tipSpan = document.createElement("span");
-      tipSpan.textContent = "Capitalization & punctuation are forgiven!";
-      metaRow.appendChild(counterSpan);
-      metaRow.appendChild(tipSpan);
+      stageEl.appendChild(modeBar);
+      stageEl.appendChild(modeBody);
 
-      textarea.addEventListener("input", () => {
-        hideFeedback();
-        const typedWords = normalizeFullText(textarea.value).split(" ").filter(Boolean);
-        counterSpan.textContent = `${typedWords.length} / ${targetWords.length} words`;
-        setProgress(Math.min(90, (typedWords.length / targetWords.length) * 90));
-      });
+      const renderNodesMode = (validation = null) => {
+        modeHint.textContent = `Word Nodes (${placedNodeIds.length} / ${wordTokens.length} placed)`;
+        toggleBtn.textContent = "⌨️ Switch to Typing";
+        modeBody.innerHTML = "";
 
-      stageEl.appendChild(peekBox);
-      stageEl.appendChild(textarea);
-      stageEl.appendChild(metaRow);
+        const trayEl = document.createElement("div");
+        trayEl.className = "tile-tray";
+        trayEl.setAttribute("aria-label", "Word order tray");
 
-      setTimeout(() => textarea.focus(), 60);
-
-      secondaryBtn.textContent = "👀 Peek First Letters";
-      secondaryBtn.classList.remove("hidden");
-      secondaryBtn.onclick = () => {
-        window.AOF_AUDIO.playTap();
-        peekVisible = !peekVisible;
-        peekBox.classList.toggle("hidden", !peekVisible);
-        secondaryBtn.textContent = peekVisible ? "🙈 Hide First Letters" : "👀 Peek First Letters";
-      };
-
-      primaryBtn.onclick = () => {
-        if (completed) return;
-        const userNorm = normalizeFullText(textarea.value);
-        const targetNorm = normalizeFullText(article.text);
-
-        if (!userNorm) {
-          window.AOF_AUDIO.playWrong();
-          showFeedback("info", "Type the Article of Faith in the box above first!");
-          return;
-        }
-
-        if (userNorm === targetNorm) {
-          markVictory();
-          return;
-        }
-
-        const userWords = userNorm.split(" ");
-        let firstDiffIdx = -1;
-        const maxLen = Math.max(userWords.length, targetWords.length);
-        for (let i = 0; i < maxLen; i++) {
-          if (userWords[i] !== targetWords[i]) {
-            firstDiffIdx = i;
-            break;
-          }
-        }
-
-        window.AOF_AUDIO.playWrong();
-        if (firstDiffIdx >= 0) {
-          const gotWord = userWords[firstDiffIdx] || "(missing)";
-          const expectedWord = targetWords[firstDiffIdx] || "(extra word)";
-          showFeedback(
-            "error",
-            `So close! Word #${firstDiffIdx + 1}: you wrote "${gotWord}", expected "${expectedWord}".`
-          );
+        if (placedNodeIds.length === 0) {
+          const ph = document.createElement("span");
+          ph.style.color = "#94a3b8";
+          ph.style.fontWeight = "700";
+          ph.textContent = "Tap words below in exact order to build the Article...";
+          trayEl.appendChild(ph);
         } else {
-          showFeedback("error", "Almost there! Double check your words and try again.");
+          placedNodeIds.forEach((id, pos) => {
+            const node = allWordNodes.find((n) => n.id === id);
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "word-node-tile placed";
+            if (validation) {
+              btn.classList.add(validation[pos] ? "tile-correct" : "tile-wrong");
+            }
+            btn.textContent = node.raw;
+            btn.addEventListener("click", () => {
+              if (completed) return;
+              window.AOF_AUDIO.AudioPlayer.playWord(node.raw);
+              hideFeedback();
+              placedNodeIds.splice(pos, 1);
+              renderNodesMode();
+            });
+            trayEl.appendChild(btn);
+          });
+        }
+
+        const bankEl = document.createElement("div");
+        bankEl.className = "tile-bank";
+        bankEl.setAttribute("aria-label", "Word nodes bank");
+
+        allWordNodes.forEach((node) => {
+          if (placedNodeIds.includes(node.id)) return;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "word-node-tile";
+          btn.textContent = node.raw;
+          btn.addEventListener("click", () => {
+            if (completed) return;
+            window.AOF_AUDIO.AudioPlayer.playWord(node.raw);
+            hideFeedback();
+            placedNodeIds.push(node.id);
+            renderNodesMode();
+          });
+          bankEl.appendChild(btn);
+        });
+
+        modeBody.appendChild(trayEl);
+        modeBody.appendChild(bankEl);
+        setProgress((placedNodeIds.length / wordTokens.length) * 85);
+
+        secondaryBtn.textContent = "Clear Tray";
+        secondaryBtn.classList.remove("hidden");
+        secondaryBtn.onclick = () => {
+          if (completed) return;
+          window.AOF_AUDIO.playTap();
+          placedNodeIds.length = 0;
+          hideFeedback();
+          renderNodesMode();
+        };
+
+        primaryBtn.onclick = () => {
+          if (completed) return;
+          if (placedNodeIds.length === 0) {
+            window.AOF_AUDIO.playWrong();
+            showFeedback("info", "Tap the word nodes below to build the Article first!");
+            return;
+          }
+
+          const placedNodes = placedNodeIds.map((id) => allWordNodes.find((n) => n.id === id));
+          const results = placedNodes.map((n, idx) => n.norm === expectedNorms[idx]);
+          const isExact = placedNodes.length === expectedNorms.length && results.every(Boolean);
+
+          renderNodesMode(results);
+
+          if (isExact) {
+            markVictory();
+          } else {
+            window.AOF_AUDIO.playWrong();
+            if (placedNodes.length < expectedNorms.length) {
+              showFeedback("info", `Keep going! ${expectedNorms.length - placedNodes.length} word(s) still remaining.`);
+            } else {
+              showFeedback("error", "Some words are out of order. Tap any red word to move it back!");
+            }
+          }
+        };
+      };
+
+      const renderTypingMode = () => {
+        const targetWords = normalizeFullText(article.text).split(" ").filter(Boolean);
+        modeHint.textContent = "Full Recall Typing Mode";
+        toggleBtn.textContent = "🧩 Switch to Word Nodes";
+        modeBody.innerHTML = "";
+        peekVisible = false;
+
+        const peekBox = document.createElement("div");
+        peekBox.className = "recall-peek-box hidden";
+        peekBox.textContent = buildFirstLetterPeek(article.text);
+
+        const textarea = document.createElement("textarea");
+        textarea.className = "recall-textarea";
+        textarea.placeholder = `Type Article of Faith ${article.id} from memory...`;
+        textarea.spellcheck = false;
+
+        const metaRow = document.createElement("div");
+        metaRow.className = "recall-meta";
+        const counterSpan = document.createElement("span");
+        counterSpan.textContent = `0 / ${targetWords.length} words`;
+        const tipSpan = document.createElement("span");
+        tipSpan.textContent = "Capitalization & punctuation are forgiven!";
+        metaRow.appendChild(counterSpan);
+        metaRow.appendChild(tipSpan);
+
+        textarea.addEventListener("input", () => {
+          hideFeedback();
+          const typedWords = normalizeFullText(textarea.value).split(" ").filter(Boolean);
+          counterSpan.textContent = `${typedWords.length} / ${targetWords.length} words`;
+          setProgress(Math.min(90, (typedWords.length / targetWords.length) * 90));
+        });
+
+        modeBody.appendChild(peekBox);
+        modeBody.appendChild(textarea);
+        modeBody.appendChild(metaRow);
+        setProgress(0);
+        setTimeout(() => textarea.focus(), 60);
+
+        secondaryBtn.textContent = "👀 Peek First Letters";
+        secondaryBtn.classList.remove("hidden");
+        secondaryBtn.onclick = () => {
+          window.AOF_AUDIO.playTap();
+          peekVisible = !peekVisible;
+          peekBox.classList.toggle("hidden", !peekVisible);
+          secondaryBtn.textContent = peekVisible ? "🙈 Hide First Letters" : "👀 Peek First Letters";
+        };
+
+        primaryBtn.onclick = () => {
+          if (completed) return;
+          const userNorm = normalizeFullText(textarea.value);
+          const targetNorm = normalizeFullText(article.text);
+
+          if (!userNorm) {
+            window.AOF_AUDIO.playWrong();
+            showFeedback("info", "Type the Article of Faith in the box above first!");
+            return;
+          }
+
+          if (userNorm === targetNorm) {
+            markVictory();
+            return;
+          }
+
+          const userWords = userNorm.split(" ");
+          let firstDiffIdx = -1;
+          const maxLen = Math.max(userWords.length, targetWords.length);
+          for (let i = 0; i < maxLen; i++) {
+            if (userWords[i] !== targetWords[i]) {
+              firstDiffIdx = i;
+              break;
+            }
+          }
+
+          window.AOF_AUDIO.playWrong();
+          if (firstDiffIdx >= 0) {
+            const gotWord = userWords[firstDiffIdx] || "(missing)";
+            const expectedWord = targetWords[firstDiffIdx] || "(extra word)";
+            showFeedback(
+              "error",
+              `So close! Word #${firstDiffIdx + 1}: you wrote "${gotWord}", expected "${expectedWord}".`
+            );
+          } else {
+            showFeedback("error", "Almost there! Double check your words and try again.");
+          }
+        };
+      };
+
+      toggleBtn.onclick = () => {
+        if (completed) return;
+        window.AOF_AUDIO.playTap();
+        hideFeedback();
+        mode = mode === "nodes" ? "typing" : "nodes";
+        if (mode === "nodes") {
+          renderNodesMode();
+        } else {
+          renderTypingMode();
         }
       };
+
+      renderNodesMode();
     }
 
     return {
